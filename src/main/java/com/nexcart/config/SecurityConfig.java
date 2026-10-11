@@ -12,26 +12,22 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableWebSecurity
 public class SecurityConfig {
 
-    @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity)
-        throws Exception{
 
-        httpSecurity
-                .csrf(csrf->csrf.disable())
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity){
+        httpSecurity.csrf(csrf->csrf.disable())
                 .authorizeHttpRequests(auth->auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .anyRequest().authenticated()
+
                 );
         return httpSecurity.build();
-
-
     }
 
     @Bean
     public AuthenticationManager authenticationManager(
-            AuthenticationConfiguration configuration)
-        throws Exception{
-
+            AuthenticationConfiguration configuration
+    ){
         return configuration.getAuthenticationManager();
     }
 

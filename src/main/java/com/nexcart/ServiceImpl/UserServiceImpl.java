@@ -3,11 +3,13 @@ package com.nexcart.ServiceImpl;
 import com.nexcart.dto.requestDto.RegisterRequestDto;
 import com.nexcart.dto.responseDto.UserResponseDto;
 import com.nexcart.entity.User;
+import com.nexcart.enums.Role;
 import com.nexcart.exception.UserNotFoundException;
 import com.nexcart.repository.UserRepository;
 import com.nexcart.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.modelmapper.ModelMapper;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -19,11 +21,22 @@ public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
     private final ModelMapper modelMapper;
+    private final PasswordEncoder passwordEncoder;
 
 
     @Override
     public UserResponseDto registerUser(RegisterRequestDto registerRequestDto) {
+
+
         User user = modelMapper.map(registerRequestDto, User.class);
+
+        user.setPassword(
+                passwordEncoder.encode(registerRequestDto.getPassword())
+                );
+        user.setRole(Role.USER);
+
+
+
         User savedUser = userRepository.save(user);
 
         return modelMapper.map(savedUser, UserResponseDto.class);

@@ -1,6 +1,11 @@
 package com.nexcart.dto.requestDto;
 
 import jakarta.persistence.Column;
+import lombok.Getter;
+import lombok.Setter;
+
+@Getter
+@Setter
 
 public class RegisterRequestDto {
 
