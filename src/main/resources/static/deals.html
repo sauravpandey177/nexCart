@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexCart — Deals &amp; Budget Picks</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<header id="siteHeader"></header>
+
+<main class="page-wrap">
+    <section class="hero" style="background:linear-gradient(120deg, #0f172a 0%, #059669 65%, #0ea5e9 100%); padding:1.6rem 2rem;">
+        <div>
+            <h1 style="font-size:1.6rem;">Budget Picks &amp; Best Deals (Rs.)</h1>
+            <p style="margin-bottom:0;">Find the best products matching your budget — from earphones under Rs. 5,000 to flagship laptops and OLED TVs.</p>
+        </div>
+        <a href="/ai.html?q=Suggest+the+best+value+for+money+products+under+Rs.+30000" class="btn btn-white btn-auto">Ask AI for Best Deal</a>
+    </section>
+
+    <section class="card">
+        <div class="card-title">
+            <span>Filter by Budget</span>
+            <span id="dealsMeta" style="font-size:0.84rem; color:#64748b; font-weight:500;"></span>
+        </div>
+
+        <div class="category-chips" id="budgetChips">
+            <button class="chip active" onclick="filterBudget('under5k', this)">Under Rs. 5,000</button>
+            <button class="chip" onclick="filterBudget('under25k', this)">Under Rs. 25,000</button>
+            <button class="chip" onclick="filterBudget('25kto60k', this)">Rs. 25,000 – 60,000</button>
+            <button class="chip" onclick="filterBudget('above60k', this)">Premium (Rs. 60,000+)</button>
+            <button class="chip" onclick="filterBudget('all', this)">All Products (Low → High)</button>
+        </div>
+
+        <div id="dealsGrid" class="product-grid">
+            <p class="empty-state">Loading deals...</p>
+        </div>
+    </section>
+</main>
+
+<footer id="siteFooter"></footer>
+
+<script src="/js/app.js"></script>
+<script>
+    let allProducts = [];
+
+    function filterBudget(mode, btn) {
+        document.querySelectorAll("#budgetChips .chip").forEach(c => c.classList.remove("active"));
+        if (btn) btn.classList.add("active");
+
+        let list = [...allProducts].sort((a, b) => Number(a.price) - Number(b.price));
+        if (mode === "under5k") list = list.filter(p => Number(p.price) < 5000);
+        else if (mode === "under25k") list = list.filter(p => Number(p.price) < 25000);
+        else if (mode === "25kto60k") list = list.filter(p => Number(p.price) >= 25000 && Number(p.price) <= 60000);
+        else if (mode === "above60k") list = list.filter(p => Number(p.price) > 60000);
+
+        document.getElementById("dealsMeta").textContent = `${list.length} product(s) found`;
+
+        document.getElementById("dealsGrid").innerHTML = list.map(renderProductCard).join("") || `<p class="empty-state">No products found in this price range.</p>`;
+    }
+
+    async function initDeals() {
+        const res = await fetch("/api/products?page=0&size=100");
+        if (!res.ok) {
+            document.getElementById("dealsGrid").innerHTML = `<p class="empty-state">Failed to load products.</p>`;
+            return;
+        }
+        allProducts = (await res.json()).content || [];
+        filterBudget("under5k", document.querySelector("#budgetChips .chip"));
+    }
+
+    renderLayout("deals");
+    initDeals();
+</script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexCart — Help &amp; FAQ</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<header id="siteHeader"></header>
+
+<main class="page-wrap">
+    <section class="hero" style="padding:1.6rem 2rem;">
+        <div>
+            <h1 style="font-size:1.6rem;">Help Center &amp; Contact</h1>
+            <p style="margin-bottom:0;">Frequently asked questions about NexCart orders, payments, AI recommendations, and how to reach us.</p>
+        </div>
+        <a href="/ai.html" class="btn btn-white btn-auto">Ask AI Assistant</a>
+    </section>
+
+    <div class="two-col">
+        <section class="card">
+            <div class="card-title">Frequently Asked Questions</div>
+
+            <details class="faq-item" open>
+                <summary>How does checkout prevent duplicate orders? <span>+</span></summary>
+                <p>Every checkout sends a unique <code>Idempotency-Key</code> header. NexCart atomically reserves it in Redis using <code>SETNX</code> (<code>setIfAbsent</code>) so double-clicks or network retries cannot create a duplicate order.</p>
+            </details>
+
+            <details class="faq-item">
+                <summary>Which payment methods are supported? <span>+</span></summary>
+                <p>You can checkout using UPI, Credit Card, Debit Card, Net Banking, or Cash on Delivery (COD). All amounts are displayed and stored in Indian Rupees (Rs.).</p>
+            </details>
+
+            <details class="faq-item">
+                <summary>How does the AI Shopping Assistant work? <span>+</span></summary>
+                <p>It uses <strong>Spring AI</strong> connected to a local <strong>Ollama</strong> (<code>llama3.2</code>) model. NexCart injects live catalog data (names, prices in Rs., stock) from MySQL into the prompt and caches repeated answers in Redis.</p>
+            </details>
+
+            <details class="faq-item">
+                <summary>Why are some actions restricted to Admin? <span>+</span></summary>
+                <p>NexCart uses Spring Security with JWT authentication and Role-Based Access Control (RBAC). Only <code>ADMIN</code> users can add/edit/delete products, manage categories, and view/update all orders.</p>
+            </details>
+
+            <details class="faq-item">
+                <summary>How can I print my order invoice? <span>+</span></summary>
+                <p>Open <strong>Orders</strong>, click <strong>Track / Invoice</strong> on any order, and hit <strong>Print / Save PDF</strong>.</p>
+            </details>
+        </section>
+
+        <aside class="card">
+            <div class="card-title">Send Feedback / Support</div>
+            <div class="field">
+                <label>Your Name</label>
+                <input id="cName" type="text" placeholder="Your name">
+            </div>
+            <div class="field">
+                <label>Email</label>
+                <input id="cEmail" type="email" placeholder="you@example.com">
+            </div>
+            <div class="field">
+                <label>Topic</label>
+                <select id="cTopic">
+                    <option>Order Issue</option>
+                    <option>Product Question</option>
+                    <option>Payment / Refund</option>
+                    <option>Feature Suggestion</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>Message</label>
+                <textarea id="cMsg" placeholder="How can we help you?"></textarea>
+            </div>
+            <button onclick="submitContact()">Send Message</button>
+            <p id="cResult" style="font-size:0.84rem; color:#059669; margin-top:0.6rem;"></p>
+        </aside>
+    </div>
+</main>
+
+<footer id="siteFooter"></footer>
+
+<script src="/js/app.js"></script>
+<script>
+    function submitContact() {
+        const name = document.getElementById("cName").value.trim();
+        const email = document.getElementById("cEmail").value.trim();
+        const msg = document.getElementById("cMsg").value.trim();
+        if (!name || !email || !msg) {
+            return showToast("Please fill in name, email, and message.", "error");
+        }
+        document.getElementById("cResult").textContent = `Thanks, ${name}! Your message has been logged (demo support form).`;
+        document.getElementById("cMsg").value = "";
+        showToast("Support message received!", "success");
+    }
+
+    renderLayout("help");
+</script>
+</body>
+</html>

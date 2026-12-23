@@ -16,7 +16,7 @@ import org.springframework.context.annotation.Configuration;
                 description = "API documentation for the NexCart application",
                 contact = @Contact(
                         name = "Saurav Pandey",
-                        email = "sauravv12@gmail.com"
+                        email = "sauravpandey177@gmail.com"
                 )
         ),
         security = {

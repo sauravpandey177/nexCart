@@ -26,7 +26,9 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public UserResponseDto registerUser(RegisterRequestDto registerRequestDto) {
-
+        if (userRepository.existsByEmail(registerRequestDto.getEmail())) {
+            throw new IllegalArgumentException("Email is already registered: " + registerRequestDto.getEmail());
+        }
 
         User user = modelMapper.map(registerRequestDto, User.class);
 

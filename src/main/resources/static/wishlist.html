@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexCart — My Wishlist</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<header id="siteHeader"></header>
+
+<main class="page-wrap">
+    <section class="hero" style="background:linear-gradient(120deg, #0f172a 0%, #be123c 65%, #db2777 100%); padding:1.6rem 2rem;">
+        <div>
+            <h1 style="font-size:1.6rem;">My Wishlist</h1>
+            <p style="margin-bottom:0;">Your saved favorite products in one place. Move any item straight to your Redis cart anytime.</p>
+        </div>
+        <button class="btn-white btn-auto" onclick="clearWishlist()">Clear Wishlist</button>
+    </section>
+
+    <section class="card">
+        <div class="card-title">
+            <span>Saved Items</span>
+            <span id="wishMeta" style="font-size:0.84rem; color:#64748b; font-weight:500;"></span>
+        </div>
+        <div id="wishGrid" class="product-grid">
+            <p class="empty-state">Loading wishlist...</p>
+        </div>
+    </section>
+</main>
+
+<footer id="siteFooter"></footer>
+
+<script src="/js/app.js"></script>
+<script>
+    function clearWishlist() {
+        localStorage.setItem(getWishlistKey(), JSON.stringify([]));
+        refreshWishlistBadge();
+        showToast("Wishlist cleared.", "info");
+        loadWishlist();
+    }
+
+    async function moveToCart(productId) {
+        const ok = await addProductToCart(productId, 1);
+        if (ok) {
+            toggleWishlist(productId);
+            loadWishlist();
+        }
+    }
+
+    async function loadWishlist() {
+        const ids = getWishlistIds();
+        document.getElementById("wishMeta").textContent = `${ids.length} item(s) saved`;
+        if (ids.length === 0) {
+            document.getElementById("wishGrid").innerHTML = `
+                <p class="empty-state">
+                    Your wishlist is empty. Tap the ♡ icon on any product to save it here!<br><br>
+                    <a href="/index.html" class="btn btn-auto">Browse Catalog</a>
+                </p>
+            `;
+            return;
+        }
+
+        const res = await fetch("/api/products?page=0&size=100");
+        if (!res.ok) {
+            document.getElementById("wishGrid").innerHTML = `<p class="empty-state">Failed to load products.</p>`;
+            return;
+        }
+        const products = ((await res.json()).content || []).filter(p => ids.includes(p.id));
+        document.getElementById("wishGrid").innerHTML = products.map(p => {
+            const style = getCategoryStyle(p.categoryName);
+            return `
+                <article class="product-card">
+                    <div>
+                        <a href="/product.html?id=${p.id}" class="product-image" style="background:${style.bg}; color:${style.color};">
+                            ${getProductArtHtml(p)}
+                        </a>
+                        <div class="product-body">
+                            <div class="product-meta">
+                                <span class="cat-pill">${escapeHtml(p.categoryName || "General")}</span>
+                                <span>${escapeHtml(p.brand || "")}</span>
+                            </div>
+                            <h3><a href="/product.html?id=${p.id}">${escapeHtml(p.name)}</a></h3>
+                            <p class="product-desc">${escapeHtml(p.description || "")}</p>
+                        </div>
+                    </div>
+                    <div class="product-footer">
+                        <div class="price-stock">
+                            <span class="price">${formatINR(p.price)}</span>
+                            <span class="stock-badge ${p.quantity === 0 ? "out" : ""}">${p.quantity === 0 ? "Out of stock" : `${p.quantity} left`}</span>
+                        </div>
+                        <div class="btn-row">
+                            <button style="flex:1;" onclick="moveToCart(${p.id})" ${p.quantity === 0 ? "disabled" : ""}>Move to Cart</button>
+                            <button class="danger btn-auto" onclick="toggleWishlist(${p.id}); loadWishlist();">Remove</button>
+                        </div>
+                    </div>
+                </article>
+            `;
+        }).join("") || `<p class="empty-state">Saved items are no longer in the catalog.</p>`;
+    }
+
+    renderLayout("wishlist");
+    loadWishlist();
+</script>
+</body>
+</html>

@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexCart — Product Details</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<header id="siteHeader"></header>
+
+<main class="page-wrap">
+    <div class="breadcrumb">
+        <a href="/index.html">Catalog</a> / <span id="crumbName">Product Details</span>
+    </div>
+
+    <section class="card" id="detailCard">
+        <p class="empty-state">Loading product details...</p>
+    </section>
+
+    <!-- Reviews & Ratings -->
+    <section class="card" id="reviewsCard">
+        <div class="card-title">
+            <span>Customer Ratings &amp; Reviews</span>
+            <span id="reviewSummaryBadge" style="font-size:0.86rem; color:#d97706; font-weight:700;"></span>
+        </div>
+
+        <div class="two-col" style="grid-template-columns: minmax(0, 1.2fr) minmax(260px, 1fr);">
+            <div id="reviewsList"><p class="empty-state" style="padding:0.75rem 0;">No reviews yet. Be the first to review!</p></div>
+            <div style="background:#f8fafc; padding:1rem; border-radius:10px; border:1px solid #e2e8f0;">
+                <h3 style="font-size:0.96rem; margin-bottom:0.65rem;">Write a Review</h3>
+                <div class="star-picker" id="starPicker">
+                    <button type="button" class="star-btn active" onclick="setRating(1)">★</button>
+                    <button type="button" class="star-btn active" onclick="setRating(2)">★</button>
+                    <button type="button" class="star-btn active" onclick="setRating(3)">★</button>
+                    <button type="button" class="star-btn active" onclick="setRating(4)">★</button>
+                    <button type="button" class="star-btn active" onclick="setRating(5)">★</button>
+                </div>
+                <div class="field">
+                    <input id="revAuthor" type="text" placeholder="Your name">
+                </div>
+                <div class="field">
+                    <textarea id="revComment" placeholder="Share your experience with this product..."></textarea>
+                </div>
+                <button onclick="submitReview()">Submit Review</button>
+            </div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-title">
+            <span>More Products You May Like</span>
+            <a href="/index.html" class="btn btn-ghost btn-sm">View All</a>
+        </div>
+        <div id="relatedGrid" class="product-grid"></div>
+    </section>
+</main>
+
+<footer id="siteFooter"></footer>
+
+<script src="/js/app.js"></script>
+<script>
+    const params = new URLSearchParams(window.location.search);
+    const productId = Number(params.get("id"));
+    let selectedQty = 1;
+    let selectedRating = 5;
+    let currentProduct = null;
+
+    function changeQty(delta) {
+        if (!currentProduct) return;
+        const next = selectedQty + delta;
+        if (next < 1 || next > Math.max(currentProduct.quantity, 1)) return;
+        selectedQty = next;
+        document.getElementById("qtyVal").textContent = String(selectedQty);
+    }
+
+    function setRating(n) {
+        selectedRating = n;
+        document.querySelectorAll("#starPicker .star-btn").forEach((b, i) => {
+            b.classList.toggle("active", i < n);
+        });
+    }
+
+    function renderReviews() {
+        const list = getProductReviews(productId);
+        const summary = getProductRatingSummary(productId);
+        document.getElementById("reviewSummaryBadge").textContent = `★ ${summary.avg} / 5 (${summary.count} ratings)`;
+
+        if (list.length === 0) {
+            document.getElementById("reviewsList").innerHTML = `<p class="empty-state" style="padding:0.75rem 0;">No written reviews yet. Be the first to review this product!</p>`;
+            return;
+        }
+        document.getElementById("reviewsList").innerHTML = list.map(r => `
+            <div class="review-card">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong>${escapeHtml(r.author)}</strong>
+                    <small style="color:#64748b;">${escapeHtml(r.date)}</small>
+                </div>
+                <div style="color:#f59e0b; font-size:0.9rem; margin:0.15rem 0;">${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)}</div>
+                <p style="font-size:0.88rem; color:#334155;">${escapeHtml(r.comment)}</p>
+            </div>
+        `).join("");
+    }
+
+    function submitReview() {
+        const author = document.getElementById("revAuthor").value.trim() || getUser().email || "NexCart Customer";
+        const comment = document.getElementById("revComment").value.trim();
+        if (!comment) return showToast("Please write a short review comment.", "error");
+        addProductReview(productId, author, selectedRating, comment);
+        document.getElementById("revComment").value = "";
+        showToast("Thank you for your review!", "success");
+        renderReviews();
+    }
+
+    async function handleAdd() {
+        if (!currentProduct) return;
+        await addProductToCart(currentProduct.id, selectedQty);
+    }
+
+    async function loadProduct() {
+        const card = document.getElementById("detailCard");
+        if (!productId) {
+            card.innerHTML = `<p class="empty-state">Invalid product ID. <a href="/index.html" style="color:#2563eb;">Back to Catalog</a></p>`;
+            return;
+        }
+        const res = await fetch(`/api/products/${productId}`);
+        if (!res.ok) {
+            card.innerHTML = `<p class="empty-state">${escapeHtml(await extractError(res))} — <a href="/index.html" style="color:#2563eb;">Back to Catalog</a></p>`;
+            return;
+        }
+        const p = await res.json();
+        currentProduct = p;
+        document.title = `NexCart — ${p.name}`;
+        document.getElementById("crumbName").textContent = p.name;
+
+        const stockClass = p.quantity === 0 ? "out" : (p.quantity <= 5 ? "low" : "");
+        const stockText = p.quantity === 0 ? "Out of stock" : `${p.quantity} units available`;
+        const style = getCategoryStyle(p.categoryName);
+        const wished = isWishlisted(p.id);
+        const rating = getProductRatingSummary(p.id);
+        const imageBlock = p.imageUrl
+            ? `<img src="${escapeHtml(p.imageUrl)}" alt="${escapeHtml(p.name)}">`
+            : `<div style="display:flex; flex-direction:column; align-items:center; gap:0.6rem; transform:scale(1.35);">
+                   ${style.svg}
+                   <span style="font-size:0.85rem;">${escapeHtml(p.brand || p.categoryName || p.name)}</span>
+               </div>`;
+
+        const aiQuestion = encodeURIComponent(`Tell me about ${p.name} (Rs. ${p.price}) and compare it with similar products in stock.`);
+
+        card.innerHTML = `
+            <div class="detail-grid">
+                <div class="detail-image" style="background:${style.bg}; color:${style.color};">${imageBlock}</div>
+                <div>
+                    <div style="display:flex; gap:0.5rem; align-items:center; margin-bottom:0.6rem; flex-wrap:wrap;">
+                        <span class="cat-pill">${escapeHtml(p.categoryName || "General")}</span>
+                        <span class="stock-badge ${stockClass}">${stockText}</span>
+                        <span class="rating-row">★ ${rating.avg} <span>(${rating.count} ratings)</span></span>
+                    </div>
+                    <h1 style="font-size:1.7rem; margin-bottom:0.3rem;">${escapeHtml(p.name)}</h1>
+                    <p style="color:#64748b; font-size:0.9rem; margin-bottom:0.9rem;">Brand: <strong>${escapeHtml(p.brand || "NexCart Verified")}</strong> · Product ID: #${p.id}</p>
+                    <div class="price-lg" style="margin-bottom:1rem;">${formatINR(p.price)}</div>
+                    <p style="color:#334155; margin-bottom:1.25rem;">${escapeHtml(p.description || "High quality product available for fast delivery across India. Cached in Redis for quick browsing.")}</p>
+
+                    <div style="display:flex; align-items:center; gap:1rem; margin-bottom:1.25rem; flex-wrap:wrap;">
+                        <span style="font-size:0.88rem; font-weight:600;">Quantity:</span>
+                        <div class="qty-picker">
+                            <button onclick="changeQty(-1)">−</button>
+                            <span id="qtyVal">1</span>
+                            <button onclick="changeQty(1)">+</button>
+                        </div>
+                    </div>
+
+                    <div class="btn-row">
+                        <button class="btn-auto" onclick="handleAdd()" ${p.quantity === 0 ? "disabled" : ""}>
+                            ${p.quantity === 0 ? "Out of Stock" : "Add to Cart"}
+                        </button>
+                        <button class="ghost btn-auto" onclick="toggleWishlist(${p.id}, this)">${wished ? "♥ Saved" : "♡ Wishlist"}</button>
+                        <a href="/cart.html" class="btn btn-secondary btn-auto">Go to Cart</a>
+                        <a href="/ai.html?q=${aiQuestion}" class="btn btn-ghost btn-auto">Ask AI About This</a>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        if (isLoggedIn()) {
+            document.getElementById("revAuthor").value = getUser().email.split("@")[0];
+        }
+        renderReviews();
+        loadRelated(p.id, p.categoryId);
+    }
+
+    async function loadRelated(excludeId, categoryId) {
+        const res = await fetch(`/api/products/category/${categoryId}?page=0&size=4`);
+        if (!res.ok) return;
+        const items = ((await res.json()).content || []).filter(x => x.id !== excludeId).slice(0, 3);
+        document.getElementById("relatedGrid").innerHTML = items.map(renderProductCard).join("") || `<p class="empty-state">No other products in this category.</p>`;
+    }
+
+    renderLayout("home");
+    loadProduct();
+</script>
+</body>
+</html>

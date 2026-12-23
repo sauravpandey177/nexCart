@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexCart — AI-Powered E-Commerce Store</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<header id="siteHeader"></header>
+
+<main class="page-wrap">
+    <!-- Hero Banner -->
+    <section class="hero">
+        <div>
+            <h1>Smart Shopping with NexCart</h1>
+            <p>Discover 30+ tech products priced in Indian Rupees (Rs.), save favorites to your Wishlist, checkout safely with Redis idempotency, and get instant AI recommendations powered by Spring AI &amp; Ollama.</p>
+            <div class="hero-actions">
+                <button class="btn-white btn-auto" onclick="document.getElementById('catalogSection').scrollIntoView({behavior:'smooth'})">Browse Catalog</button>
+                <a href="/deals.html" class="btn btn-outline-light btn-auto">Budget Deals</a>
+                <a href="/ai.html" class="btn btn-outline-light btn-auto">Ask AI Assistant</a>
+            </div>
+        </div>
+        <div class="hero-stats">
+            <div class="stat-box">
+                <strong id="statProducts">0</strong>
+                <span>Products</span>
+            </div>
+            <div class="stat-box">
+                <strong id="statCategories">0</strong>
+                <span>Categories</span>
+            </div>
+            <div class="stat-box">
+                <strong>INR</strong>
+                <span>Rs. Pricing</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Quick Category Tiles -->
+    <section id="catStrip" class="cat-strip"></section>
+
+    <!-- Catalog Card -->
+    <section class="card" id="catalogSection">
+        <div class="card-title">
+            <span>All Products</span>
+            <span id="resultsMeta" style="font-size:0.84rem; color:#64748b; font-weight:500;"></span>
+        </div>
+
+        <div class="toolbar">
+            <input id="searchInput" type="text" placeholder="Search products by name..." onkeydown="if(event.key==='Enter') searchProducts()">
+            <select id="sortSelect" onchange="applySortOrSize()">
+                <option value="">Sort: Default</option>
+                <option value="price,asc">Price: Low to High</option>
+                <option value="price,desc">Price: High to Low</option>
+                <option value="name,asc">Name: A to Z</option>
+                <option value="name,desc">Name: Z to A</option>
+            </select>
+            <select id="pageSizeSelect" onchange="applySortOrSize()">
+                <option value="3">3 per page</option>
+                <option value="6" selected>6 per page</option>
+                <option value="9">9 per page</option>
+                <option value="12">12 per page</option>
+            </select>
+            <button class="btn-auto" onclick="searchProducts()">Search</button>
+            <button class="secondary btn-auto" onclick="resetCatalog()">Reset</button>
+        </div>
+
+        <div id="categoryChips" class="category-chips"></div>
+
+        <div id="productsGrid" class="product-grid">
+            <p class="empty-state">Loading products...</p>
+        </div>
+
+        <div id="paginationBar" class="pagination"></div>
+    </section>
+
+    <!-- Trust / Feature Strip -->
+    <section class="trust-grid">
+        <div class="trust-card">
+            <span class="trust-icon">⚡</span>
+            <div>
+                <h4>Redis-Fast Caching</h4>
+                <p>Instant product lookups &amp; persistent shopping cart</p>
+            </div>
+        </div>
+        <div class="trust-card">
+            <span class="trust-icon">🛡️</span>
+            <div>
+                <h4>JWT + RBAC Security</h4>
+                <p>Protected APIs &amp; idempotent duplicate-free checkout</p>
+            </div>
+        </div>
+        <div class="trust-card">
+            <span class="trust-icon">🤖</span>
+            <div>
+                <h4>Spring AI Assistant</h4>
+                <p>Grounded product recommendations via local Ollama</p>
+            </div>
+        </div>
+        <div class="trust-card">
+            <span class="trust-icon">🚚</span>
+            <div>
+                <h4>Free Delivery (India)</h4>
+                <p>Zero delivery fee on UPI, Card, Net Banking &amp; COD</p>
+            </div>
+        </div>
+    </section>
+</main>
+
+<footer id="siteFooter"></footer>
+
+<script src="/js/app.js"></script>
+<script>
+    const urlParams = new URLSearchParams(window.location.search);
+    let currentPage = 0;
+    let totalPages = 1;
+    let activeCategoryId = urlParams.get("category") ? Number(urlParams.get("category")) : null;
+    let activeKeyword = urlParams.get("q") || "";
+
+    if (activeKeyword) {
+        document.getElementById("searchInput").value = activeKeyword;
+    }
+
+    async function loadCategories() {
+        const [catRes, prodRes] = await Promise.all([
+            fetch("/api/categories"),
+            fetch("/api/products?page=0&size=100")
+        ]);
+        if (!catRes.ok) return;
+        const categories = await catRes.json();
+        const allProducts = prodRes.ok ? ((await prodRes.json()).content || []) : [];
+
+        document.getElementById("statCategories").textContent = String(categories.length);
+        document.getElementById("statProducts").textContent = String(allProducts.length);
+
+        const chips = [
+            `<button class="chip ${activeCategoryId === null && !activeKeyword ? "active" : ""}" onclick="selectCategory(null)">All</button>`
+        ];
+        categories.forEach(c => {
+            chips.push(
+                `<button class="chip ${activeCategoryId === c.id ? "active" : ""}" onclick="selectCategory(${c.id})">${escapeHtml(c.name)}</button>`
+            );
+        });
+        document.getElementById("categoryChips").innerHTML = chips.join("");
+
+        document.getElementById("catStrip").innerHTML = categories.map(c => {
+            const count = allProducts.filter(p => p.categoryId === c.id).length;
+            const style = getCategoryStyle(c.name);
+            return `
+                <a href="javascript:void(0)" onclick="selectCategory(${c.id}); document.getElementById('catalogSection').scrollIntoView({behavior:'smooth'});" class="cat-tile">
+                    <div style="font-size:1.75rem; line-height:1;">${style.icon}</div>
+                    <strong>${escapeHtml(c.name)}</strong>
+                    <small>${count} items</small>
+                </a>
+            `;
+        }).join("");
+    }
+
+    function selectCategory(categoryId) {
+        activeCategoryId = categoryId;
+        activeKeyword = "";
+        document.getElementById("searchInput").value = "";
+        currentPage = 0;
+        loadCategories();
+        loadProducts();
+    }
+
+    function searchProducts() {
+        activeKeyword = document.getElementById("searchInput").value.trim();
+        activeCategoryId = null;
+        currentPage = 0;
+        loadCategories();
+        loadProducts();
+    }
+
+    function applySortOrSize() {
+        currentPage = 0;
+        loadProducts();
+    }
+
+    function resetCatalog() {
+        activeCategoryId = null;
+        activeKeyword = "";
+        document.getElementById("searchInput").value = "";
+        document.getElementById("sortSelect").value = "";
+        document.getElementById("pageSizeSelect").value = "6";
+        currentPage = 0;
+        history.replaceState({}, "", "/index.html");
+        loadCategories();
+        loadProducts();
+    }
+
+    function goToPage(page) {
+        if (page < 0 || page >= totalPages) return;
+        currentPage = page;
+        loadProducts();
+        document.getElementById("catalogSection").scrollIntoView({ behavior: "smooth" });
+    }
+
+    function renderPagination() {
+        const bar = document.getElementById("paginationBar");
+        if (totalPages <= 1) {
+            bar.innerHTML = `<span style="font-size:0.84rem; color:#64748b;">Page 1 of 1</span>`;
+            return;
+        }
+        const buttons = [];
+        buttons.push(`<button class="page-btn" ${currentPage === 0 ? "disabled" : ""} onclick="goToPage(${currentPage - 1})">← Prev</button>`);
+        for (let i = 0; i < totalPages; i++) {
+            buttons.push(`<button class="page-btn ${i === currentPage ? "active" : ""}" onclick="goToPage(${i})">${i + 1}</button>`);
+        }
+        buttons.push(`<button class="page-btn" ${currentPage + 1 >= totalPages ? "disabled" : ""} onclick="goToPage(${currentPage + 1})">Next →</button>`);
+        bar.innerHTML = buttons.join("");
+    }
+
+    async function loadProducts() {
+        const size = Number(document.getElementById("pageSizeSelect").value) || 6;
+        const sort = document.getElementById("sortSelect").value;
+        const params = new URLSearchParams({ page: currentPage, size });
+        if (sort) params.set("sort", sort);
+
+        let url = "/api/products?" + params.toString();
+        if (activeKeyword) {
+            params.set("keyword", activeKeyword);
+            url = "/api/products/search?" + params.toString();
+        } else if (activeCategoryId !== null) {
+            url = `/api/products/category/${activeCategoryId}?` + params.toString();
+        }
+
+        const res = await fetch(url);
+        if (!res.ok) {
+            document.getElementById("productsGrid").innerHTML = `<p class="empty-state">Failed to load products.</p>`;
+            return;
+        }
+        const data = await res.json();
+        const products = data.content || [];
+        totalPages = Math.max(data.totalPages || 1, 1);
+
+        document.getElementById("resultsMeta").textContent =
+            `Showing ${products.length} of ${data.totalElements ?? products.length} item(s) · Page ${currentPage + 1} of ${totalPages}`;
+
+        if (products.length === 0) {
+            document.getElementById("productsGrid").innerHTML = `<p class="empty-state">No products found for this filter.</p>`;
+            renderPagination();
+            return;
+        }
+
+        document.getElementById("productsGrid").innerHTML = products.map(renderProductCard).join("");
+        renderPagination();
+    }
+
+    renderLayout("home");
+    loadCategories();
+    loadProducts();
+</script>
+</body>
+</html>

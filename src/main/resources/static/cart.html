@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexCart — Shopping Cart &amp; Checkout</title>
+    <link rel="stylesheet" href="/css/styles.css">
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</head>
+<body>
+
+<header id="siteHeader"></header>
+
+<main class="page-wrap">
+    <div id="loginGate" class="card hidden" style="text-align:center; max-width:520px; margin:2rem auto;">
+        <h2 style="margin-bottom:0.5rem;">Login Required</h2>
+        <p style="color:#64748b; margin-bottom:1rem;">Please login to view your Redis shopping cart and place orders.</p>
+        <a href="/auth.html?redirect=/cart.html" class="btn btn-auto">Go to Login / Register</a>
+    </div>
+
+    <div id="orderSuccess" class="alert alert-success hidden"></div>
+
+    <div id="cartWorkspace" class="two-col hidden">
+        <!-- Left: Cart Items -->
+        <section>
+            <div class="card">
+                <div class="card-title">
+                    <span>Shopping Cart (Redis Hash)</span>
+                    <button id="clearBtn" class="danger btn-sm" onclick="clearCart()">Clear Cart</button>
+                </div>
+                <div id="cartList"><p class="empty-state">Loading cart...</p></div>
+            </div>
+
+            <!-- Delivery Addresses -->
+            <div class="card">
+                <div class="card-title">
+                    <span>Delivery Address</span>
+                    <button class="ghost btn-sm" onclick="toggleAddressForm()">+ Add New Address</button>
+                </div>
+
+                <div id="addressForm" class="hidden" style="background:#f8fafc; padding:1rem; border-radius:10px; border:1px solid #e2e8f0; margin-bottom:1rem;">
+                    <div class="field">
+                        <label>Street Address</label>
+                        <input id="addrStreet" type="text" placeholder="e.g. 221B MG Road">
+                    </div>
+                    <div class="form-row">
+                        <div class="field">
+                            <label>City</label>
+                            <input id="addrCity" type="text" placeholder="Bengaluru">
+                        </div>
+                        <div class="field">
+                            <label>State</label>
+                            <input id="addrState" type="text" placeholder="Karnataka">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="field">
+                            <label>Pincode</label>
+                            <input id="addrPincode" type="text" placeholder="560001">
+                        </div>
+                        <div class="field">
+                            <label>Country</label>
+                            <input id="addrCountry" type="text" value="India">
+                        </div>
+                    </div>
+                    <div class="btn-row">
+                        <button class="btn-auto" onclick="saveAddress()">Save Address</button>
+                        <button class="ghost btn-auto" onclick="toggleAddressForm()">Cancel</button>
+                    </div>
+                </div>
+
+                <div id="addressList"><p class="empty-state" style="padding:0.75rem 0;">Loading addresses...</p></div>
+            </div>
+        </section>
+
+        <!-- Right: Order Summary & Checkout -->
+        <aside>
+            <div class="card">
+                <div class="card-title">Order Summary</div>
+                <div class="summary-line">
+                    <span>Items</span>
+                    <span id="sumCount">0</span>
+                </div>
+                <div class="summary-line">
+                    <span>Subtotal</span>
+                    <span id="sumSubtotal">Rs. 0</span>
+                </div>
+                <div class="summary-line">
+                    <span>Delivery</span>
+                    <span style="color:#059669; font-weight:600;">FREE</span>
+                </div>
+                <div class="summary-line summary-total">
+                    <span>Total Payable</span>
+                    <span id="sumTotal">Rs. 0</span>
+                </div>
+
+                <div class="field" style="margin-top:1rem;">
+                    <label for="paymentMethod">Payment Method</label>
+                    <select id="paymentMethod" onchange="updateCheckoutBtnLabel()">
+                        <option value="UPI">UPI (Razorpay)</option>
+                        <option value="CREDIT_CARD">Credit Card (Razorpay)</option>
+                        <option value="DEBIT_CARD">Debit Card (Razorpay)</option>
+                        <option value="NET_BANKING">Net Banking (Razorpay)</option>
+                        <option value="COD">Cash on Delivery (COD)</option>
+                    </select>
+                </div>
+
+                <button id="checkoutBtn" class="success" onclick="handleCheckoutClick()">Pay with Razorpay</button>
+                <a href="/index.html" class="btn btn-ghost" style="margin-top:0.55rem; width:100%;">Continue Shopping</a>
+
+                <p style="font-size:0.76rem; color:#64748b; margin-top:0.75rem;">
+                    Secured by <strong>Razorpay Test Mode</strong> + Redis <code>Idempotency-Key</code> (prevents duplicate orders).
+                </p>
+            </div>
+        </aside>
+    </div>
+</main>
+
+<!-- Built-in Free Razorpay Test Checkout Simulator Modal -->
+<div id="rzpModalBackdrop" class="modal-backdrop hidden">
+    <div class="rzp-modal">
+        <div class="rzp-head">
+            <div>
+                <div style="font-size:0.76rem; opacity:0.85;">NexCart Store · Razorpay</div>
+                <div id="rzpModalAmount" class="rzp-amount">Rs. 0</div>
+            </div>
+            <button style="width:auto; background:rgba(255,255,255,0.2); padding:0.25rem 0.6rem;" onclick="closeRzpModal()">✕</button>
+        </div>
+        <div class="rzp-body">
+            <span class="rzp-badge">FREE TEST MODE · NO REAL MONEY CHARGED</span>
+            <div style="font-size:0.82rem; color:#475569; margin-bottom:0.8rem;">
+                Order Ref: <code id="rzpModalOrderId"></code><br>
+                Method: <strong id="rzpModalMethod"></strong>
+            </div>
+
+            <div class="field">
+                <label id="rzpInputLabel">Test UPI ID</label>
+                <input id="rzpMockInput" type="text" value="success@razorpay">
+            </div>
+
+            <div class="btn-row" style="flex-direction:column;">
+                <button id="rzpPayNowBtn" class="success" onclick="confirmDemoPayment()">Pay Now (Simulate Success)</button>
+                <button class="danger" onclick="failDemoPayment()">Simulate Payment Failure</button>
+                <button class="ghost" onclick="closeRzpModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<footer id="siteFooter"></footer>
+
+<script src="/js/app.js"></script>
+<script>
+    let selectedAddressId = null;
+    let cartItemCount = 0;
+    let pendingRzpOrder = null;
+
+    function updateCheckoutBtnLabel() {
+        const method = document.getElementById("paymentMethod").value;
+        document.getElementById("checkoutBtn").textContent =
+            method === "COD" ? "Place Order (Cash on Delivery)" : "Pay Securely with Razorpay";
+    }
+
+    async function loadCart() {
+        const res = await fetch("/api/cart", { headers: authHeaders() });
+        if (res.status === 401 || res.status === 403) {
+            clearAuth();
+            return window.location.href = "/auth.html?redirect=/cart.html";
+        }
+        if (!res.ok) return;
+        const cart = await res.json();
+        const items = cart.items || [];
+        cartItemCount = cart.totalItems || 0;
+
+        document.getElementById("sumCount").textContent = String(cartItemCount);
+        document.getElementById("sumSubtotal").textContent = formatINR(cart.totalAmount);
+        document.getElementById("sumTotal").textContent = formatINR(cart.totalAmount);
+        document.getElementById("clearBtn").disabled = items.length === 0;
+        document.getElementById("checkoutBtn").disabled = items.length === 0;
+        refreshCartBadge();
+
+        if (items.length === 0) {
+            document.getElementById("cartList").innerHTML = `
+                <p class="empty-state">
+                    Your cart is empty.<br><br>
+                    <a href="/index.html" class="btn btn-auto">Browse Products</a>
+                </p>
+            `;
+            return;
+        }
+
+        document.getElementById("cartList").innerHTML = items.map(i => `
+            <div class="cart-row">
+                <div>
+                    <a href="/product.html?id=${i.productId}" style="font-weight:700; color:#0f172a;">${escapeHtml(i.productName)}</a>
+                    <div style="font-size:0.82rem; color:#64748b;">${formatINR(i.price)} each</div>
+                </div>
+                <div class="qty-picker">
+                    <button onclick="updateQty(${i.productId}, ${i.quantity - 1})">−</button>
+                    <span>${i.quantity}</span>
+                    <button onclick="updateQty(${i.productId}, ${i.quantity + 1})">+</button>
+                </div>
+                <strong style="min-width:95px; text-align:right;">${formatINR(i.subtotal)}</strong>
+                <button class="danger btn-sm" onclick="removeItem(${i.productId})">Remove</button>
+            </div>
+        `).join("");
+    }
+
+    async function updateQty(productId, qty) {
+        const res = await fetch(`/api/cart/items/${productId}?quantity=${qty}`, {
+            method: "PUT",
+            headers: authHeaders()
+        });
+        if (!res.ok) return showToast(await extractError(res), "error");
+        loadCart();
+    }
+
+    async function removeItem(productId) {
+        const res = await fetch(`/api/cart/items/${productId}`, { method: "DELETE", headers: authHeaders() });
+        if (!res.ok) return showToast(await extractError(res), "error");
+        showToast("Item removed.", "info");
+        loadCart();
+    }
+
+    async function clearCart() {
+        const res = await fetch("/api/cart", { method: "DELETE", headers: authHeaders() });
+        if (!res.ok) return showToast(await extractError(res), "error");
+        showToast("Cart cleared.", "info");
+        loadCart();
+    }
+
+    function toggleAddressForm() {
+        document.getElementById("addressForm").classList.toggle("hidden");
+    }
+
+    async function loadAddresses() {
+        const res = await fetch("/api/addresses", { headers: authHeaders() });
+        if (!res.ok) return;
+        const addresses = await res.json();
+
+        if (addresses.length === 0) {
+            selectedAddressId = null;
+            document.getElementById("addressList").innerHTML = `<p class="empty-state" style="padding:0.75rem 0;">No saved addresses yet. Click "+ Add New Address" above.</p>`;
+            return;
+        }
+
+        if (!selectedAddressId || !addresses.some(a => a.id === selectedAddressId)) {
+            selectedAddressId = addresses[0].id;
+        }
+
+        document.getElementById("addressList").innerHTML = addresses.map(a => `
+            <div class="address-card ${a.id === selectedAddressId ? "selected" : ""}" onclick="selectAddress(${a.id})">
+                <div>
+                    <strong>${escapeHtml(a.street)}</strong>
+                    <div style="font-size:0.83rem; color:#475569;">${escapeHtml(a.city)}, ${escapeHtml(a.state)} - ${escapeHtml(a.pincode)}, ${escapeHtml(a.country)}</div>
+                </div>
+                <button class="danger btn-sm" onclick="event.stopPropagation(); deleteAddress(${a.id})">Delete</button>
+            </div>
+        `).join("");
+    }
+
+    function selectAddress(id) {
+        selectedAddressId = id;
+        loadAddresses();
+    }
+
+    async function saveAddress() {
+        const body = {
+            street: document.getElementById("addrStreet").value.trim(),
+            city: document.getElementById("addrCity").value.trim(),
+            state: document.getElementById("addrState").value.trim(),
+            pincode: document.getElementById("addrPincode").value.trim(),
+            country: document.getElementById("addrCountry").value.trim()
+        };
+        const res = await fetch("/api/addresses", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify(body)
+        });
+        if (!res.ok) return showToast(await extractError(res), "error");
+        const created = await res.json();
+        selectedAddressId = created.id;
+        document.getElementById("addressForm").classList.add("hidden");
+        document.getElementById("addrStreet").value = "";
+        document.getElementById("addrCity").value = "";
+        document.getElementById("addrState").value = "";
+        document.getElementById("addrPincode").value = "";
+        showToast("Address saved!", "success");
+        loadAddresses();
+    }
+
+    async function deleteAddress(id) {
+        const res = await fetch(`/api/addresses/${id}`, { method: "DELETE", headers: authHeaders() });
+        if (!res.ok) return showToast(await extractError(res), "error");
+        if (selectedAddressId === id) selectedAddressId = null;
+        showToast("Address deleted successfully!", "success");
+        loadAddresses();
+    }
+
+    function showOrderConfirmed(order) {
+        const box = document.getElementById("orderSuccess");
+        box.classList.remove("hidden");
+        box.innerHTML = `
+            Order <strong>#${order.orderId}</strong> confirmed! Total: <strong>${formatINR(order.totalAmount)}</strong>
+            · Payment ID: <strong>${escapeHtml(order.transactionId)}</strong>
+            · <a href="/order-detail.html?id=${order.orderId}" style="text-decoration:underline; font-weight:700;">View Invoice →</a>
+        `;
+        showToast("Payment successful! Order confirmed.", "success");
+        loadCart();
+    }
+
+    async function handleCheckoutClick() {
+        if (!selectedAddressId) {
+            return showToast("Please add/select a delivery address first.", "error");
+        }
+        const paymentMethod = document.getElementById("paymentMethod").value;
+        if (paymentMethod === "COD") {
+            return placeCodOrder();
+        }
+        return startRazorpayCheckout(paymentMethod);
+    }
+
+    async function placeCodOrder() {
+        const btn = document.getElementById("checkoutBtn");
+        btn.disabled = true;
+        btn.textContent = "Placing order...";
+        const idempotencyKey = (crypto.randomUUID ? crypto.randomUUID() : "idem-" + Date.now());
+        try {
+            const res = await fetch("/api/orders/checkout", {
+                method: "POST",
+                headers: authHeaders({ "Idempotency-Key": idempotencyKey }),
+                body: JSON.stringify({ addressId: selectedAddressId, paymentMethod: "COD" })
+            });
+            if (!res.ok) return showToast(await extractError(res), "error");
+            showOrderConfirmed(await res.json());
+        } finally {
+            updateCheckoutBtnLabel();
+            btn.disabled = cartItemCount === 0;
+        }
+    }
+
+    async function startRazorpayCheckout(paymentMethod) {
+        const btn = document.getElementById("checkoutBtn");
+        btn.disabled = true;
+        btn.textContent = "Opening Razorpay...";
+        try {
+            const res = await fetch("/api/payments/razorpay/create-order", {
+                method: "POST",
+                headers: authHeaders()
+            });
+            if (!res.ok) {
+                showToast(await extractError(res), "error");
+                return;
+            }
+            const rzpOrder = await res.json();
+            pendingRzpOrder = { ...rzpOrder, paymentMethod, addressId: selectedAddressId };
+
+            // Real Razorpay Test Mode popup if API keys are configured in application.properties
+            if (rzpOrder.mode === "RAZORPAY" && window.Razorpay) {
+                const options = {
+                    key: rzpOrder.keyId,
+                    amount: rzpOrder.amountPaise,
+                    currency: rzpOrder.currency,
+                    name: "NexCart Store",
+                    description: "E-Commerce Order Payment",
+                    order_id: rzpOrder.razorpayOrderId,
+                    prefill: { email: rzpOrder.userEmail },
+                    theme: { color: "#2563eb" },
+                    handler: async function (response) {
+                        await verifyAndFinishPayment({
+                            razorpayOrderId: response.razorpay_order_id,
+                            razorpayPaymentId: response.razorpay_payment_id,
+                            razorpaySignature: response.razorpay_signature
+                        });
+                    }
+                };
+                new window.Razorpay(options).open();
+                return;
+            }
+
+            // Free built-in Razorpay Test Checkout Simulator (no keys required)
+            openDemoRzpModal(pendingRzpOrder);
+        } finally {
+            updateCheckoutBtnLabel();
+            btn.disabled = cartItemCount === 0;
+        }
+    }
+
+    function openDemoRzpModal(info) {
+        document.getElementById("rzpModalAmount").textContent = formatINR(info.amountInr);
+        document.getElementById("rzpModalOrderId").textContent = info.razorpayOrderId;
+        document.getElementById("rzpModalMethod").textContent = info.paymentMethod;
+        const label = document.getElementById("rzpInputLabel");
+        const input = document.getElementById("rzpMockInput");
+        if (info.paymentMethod === "UPI") {
+            label.textContent = "Test UPI ID";
+            input.value = "success@razorpay";
+        } else if (info.paymentMethod === "NET_BANKING") {
+            label.textContent = "Test Bank";
+            input.value = "State Bank of India (Test)";
+        } else {
+            label.textContent = "Test Card Number";
+            input.value = "4111 1111 1111 1111";
+        }
+        document.getElementById("rzpModalBackdrop").classList.remove("hidden");
+    }
+
+    function closeRzpModal() {
+        document.getElementById("rzpModalBackdrop").classList.add("hidden");
+    }
+
+    function failDemoPayment() {
+        closeRzpModal();
+        showToast("Payment failed (simulated). No order was placed.", "error");
+    }
+
+    async function confirmDemoPayment() {
+        if (!pendingRzpOrder) return;
+        const payId = "pay_test_" + Math.random().toString(36).substring(2, 12).toUpperCase();
+        closeRzpModal();
+        await verifyAndFinishPayment({
+            razorpayOrderId: pendingRzpOrder.razorpayOrderId,
+            razorpayPaymentId: payId,
+            razorpaySignature: "demo_signature_verified"
+        });
+    }
+
+    async function verifyAndFinishPayment(payload) {
+        const idempotencyKey = (crypto.randomUUID ? crypto.randomUUID() : payload.razorpayPaymentId);
+        const res = await fetch("/api/payments/razorpay/verify", {
+            method: "POST",
+            headers: authHeaders({ "Idempotency-Key": idempotencyKey }),
+            body: JSON.stringify({
+                addressId: pendingRzpOrder.addressId,
+                paymentMethod: pendingRzpOrder.paymentMethod,
+                razorpayOrderId: payload.razorpayOrderId,
+                razorpayPaymentId: payload.razorpayPaymentId,
+                razorpaySignature: payload.razorpaySignature
+            })
+        });
+        if (!res.ok) return showToast(await extractError(res), "error");
+        showOrderConfirmed(await res.json());
+    }
+
+    renderLayout("cart");
+    updateCheckoutBtnLabel();
+    if (!isLoggedIn()) {
+        document.getElementById("loginGate").classList.remove("hidden");
+    } else {
+        document.getElementById("cartWorkspace").classList.remove("hidden");
+        loadCart();
+        loadAddresses();
+    }
+</script>
+</body>
+</html>

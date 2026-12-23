@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexCart — Admin Dashboard</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<header id="siteHeader"></header>
+
+<main class="page-wrap">
+    <div id="accessDenied" class="card hidden" style="text-align:center; max-width:520px; margin:2rem auto;">
+        <h2 style="margin-bottom:0.5rem;">Admin Access Required</h2>
+        <p style="color:#64748b; margin-bottom:1rem;">Login with an ADMIN account (e.g. <strong>admin@nexcart.com</strong> / <strong>admin123</strong>) to manage products, categories, and orders.</p>
+        <a href="/auth.html?redirect=/admin.html" class="btn btn-auto">Login as Admin</a>
+    </div>
+
+    <div id="adminPanel" class="hidden">
+        <!-- Admin Analytics KPIs -->
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <span>Total Revenue</span>
+                <strong id="kpiRevenue" style="color:#059669;">Rs. 0</strong>
+            </div>
+            <div class="kpi-card">
+                <span>Total Orders</span>
+                <strong id="kpiOrders">0</strong>
+            </div>
+            <div class="kpi-card">
+                <span>Total Products</span>
+                <strong id="kpiProducts">0</strong>
+            </div>
+            <div class="kpi-card">
+                <span>Categories</span>
+                <strong id="kpiCategories">0</strong>
+            </div>
+            <div class="kpi-card">
+                <span>Low Stock (≤ 10)</span>
+                <strong id="kpiLowStock" style="color:#d97706;">0</strong>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">
+                <span>Admin Dashboard (RBAC Protected)</span>
+                <div class="btn-row">
+                    <button id="tabProductsBtn" class="btn-sm" onclick="switchAdminTab('products')">Products</button>
+                    <button id="tabCategoriesBtn" class="ghost btn-sm" onclick="switchAdminTab('categories')">Categories</button>
+                    <button id="tabOrdersBtn" class="ghost btn-sm" onclick="switchAdminTab('orders')">Orders</button>
+                </div>
+            </div>
+
+            <!-- Products Tab -->
+            <div id="tabProducts">
+                <div style="background:#f8fafc; padding:1rem; border:1px solid #e2e8f0; border-radius:10px; margin-bottom:1.25rem;">
+                    <h3 id="productFormTitle" style="font-size:1rem; margin-bottom:0.8rem;">Add New Product</h3>
+                    <input type="hidden" id="editProductId">
+                    <div class="form-row">
+                        <div class="field">
+                            <label>Product Name *</label>
+                            <input id="pName" type="text" placeholder="e.g. iPhone 15">
+                        </div>
+                        <div class="field">
+                            <label>Brand</label>
+                            <input id="pBrand" type="text" placeholder="e.g. Apple">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="field">
+                            <label>Price (Rs.) *</label>
+                            <input id="pPrice" type="number" step="0.01" placeholder="e.g. 69999">
+                        </div>
+                        <div class="field">
+                            <label>Stock Quantity *</label>
+                            <input id="pQty" type="number" placeholder="e.g. 20">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="field">
+                            <label>Category *</label>
+                            <select id="pCategory"></select>
+                        </div>
+                        <div class="field">
+                            <label>Image URL (optional)</label>
+                            <input id="pImage" type="text" placeholder="https://...">
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label>Description</label>
+                        <textarea id="pDesc" placeholder="Short product description..."></textarea>
+                    </div>
+                    <div class="btn-row">
+                        <button class="btn-auto" onclick="saveProduct()">Save Product</button>
+                        <button class="ghost btn-auto" onclick="resetProductForm()">Reset Form</button>
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Name</th>
+                                <th>Category</th>
+                                <th>Price (Rs.)</th>
+                                <th>Stock</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminProductsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Categories Tab -->
+            <div id="tabCategories" class="hidden">
+                <div class="toolbar" style="max-width:480px;">
+                    <input id="newCatName" type="text" placeholder="New category name (e.g. Tablets)">
+                    <button class="btn-auto" onclick="addCategory()">Add Category</button>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Category Name</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminCategoriesBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Orders Tab -->
+            <div id="tabOrders" class="hidden">
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Order ID</th>
+                                <th>Total (Rs.)</th>
+                                <th>Payment</th>
+                                <th>Status</th>
+                                <th>Update</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminOrdersBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<footer id="siteFooter"></footer>
+
+<script src="/js/app.js"></script>
+<script>
+    const ORDER_STATUSES = ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"];
+
+    function switchAdminTab(tab) {
+        document.getElementById("tabProducts").classList.toggle("hidden", tab !== "products");
+        document.getElementById("tabCategories").classList.toggle("hidden", tab !== "categories");
+        document.getElementById("tabOrders").classList.toggle("hidden", tab !== "orders");
+
+        document.getElementById("tabProductsBtn").className = tab === "products" ? "btn-sm" : "ghost btn-sm";
+        document.getElementById("tabCategoriesBtn").className = tab === "categories" ? "btn-sm" : "ghost btn-sm";
+        document.getElementById("tabOrdersBtn").className = tab === "orders" ? "btn-sm" : "ghost btn-sm";
+
+        if (tab === "orders") loadAdminOrders();
+    }
+
+    async function loadCategories() {
+        const res = await fetch("/api/categories");
+        if (!res.ok) return;
+        const categories = await res.json();
+
+        document.getElementById("kpiCategories").textContent = String(categories.length);
+        document.getElementById("pCategory").innerHTML = categories.map(c =>
+            `<option value="${c.id}">${escapeHtml(c.name)}</option>`
+        ).join("");
+
+        document.getElementById("adminCategoriesBody").innerHTML = categories.map(c => `
+            <tr>
+                <td>#${c.id}</td>
+                <td><strong>${escapeHtml(c.name)}</strong></td>
+                <td><button class="danger btn-sm" onclick="deleteCategory(${c.id})">Delete</button></td>
+            </tr>
+        `).join("") || `<tr><td colspan="3">No categories found.</td></tr>`;
+    }
+
+    async function addCategory() {
+        const name = document.getElementById("newCatName").value.trim();
+        const res = await fetch("/api/categories", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({ name })
+        });
+        if (!res.ok) return showToast(await extractError(res), "error");
+        document.getElementById("newCatName").value = "";
+        showToast("Category added!", "success");
+        loadCategories();
+    }
+
+    async function deleteCategory(id) {
+        if (!confirm("Delete category #" + id + "?")) return;
+        const res = await fetch(`/api/categories/${id}`, { method: "DELETE", headers: authHeaders() });
+        if (!res.ok) return showToast(await extractError(res), "error");
+        showToast("Category deleted.", "info");
+        loadCategories();
+    }
+
+    async function loadProducts() {
+        const res = await fetch("/api/products?page=0&size=50");
+        if (!res.ok) return;
+        const data = await res.json();
+        const products = data.content || [];
+        window.__adminProducts = products;
+        document.getElementById("kpiProducts").textContent = String(data.totalElements ?? products.length);
+        document.getElementById("kpiLowStock").textContent = String(products.filter(p => Number(p.quantity) <= 10).length);
+
+        document.getElementById("adminProductsBody").innerHTML = products.map(p => `
+            <tr>
+                <td>#${p.id}</td>
+                <td><strong>${escapeHtml(p.name)}</strong><br><small style="color:#64748b;">${escapeHtml(p.brand || "")}</small></td>
+                <td>${escapeHtml(p.categoryName || "N/A")}</td>
+                <td>${formatINR(p.price)}</td>
+                <td>${p.quantity}</td>
+                <td>
+                    <div class="btn-row">
+                        <button class="ghost btn-sm" onclick="editProduct(${p.id})">Edit</button>
+                        <button class="danger btn-sm" onclick="deleteProduct(${p.id})">Delete</button>
+                    </div>
+                </td>
+            </tr>
+        `).join("") || `<tr><td colspan="6">No products found.</td></tr>`;
+    }
+
+    function editProduct(id) {
+        const p = (window.__adminProducts || []).find(x => x.id === id);
+        if (!p) return;
+        document.getElementById("editProductId").value = p.id;
+        document.getElementById("productFormTitle").textContent = "Edit Product #" + p.id;
+        document.getElementById("pName").value = p.name || "";
+        document.getElementById("pBrand").value = p.brand || "";
+        document.getElementById("pPrice").value = p.price ?? "";
+        document.getElementById("pQty").value = p.quantity ?? "";
+        document.getElementById("pCategory").value = p.categoryId ?? "";
+        document.getElementById("pImage").value = p.imageUrl || "";
+        document.getElementById("pDesc").value = p.description || "";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function resetProductForm() {
+        document.getElementById("editProductId").value = "";
+        document.getElementById("productFormTitle").textContent = "Add New Product";
+        document.getElementById("pName").value = "";
+        document.getElementById("pBrand").value = "";
+        document.getElementById("pPrice").value = "";
+        document.getElementById("pQty").value = "";
+        document.getElementById("pImage").value = "";
+        document.getElementById("pDesc").value = "";
+    }
+
+    async function saveProduct() {
+        const id = document.getElementById("editProductId").value;
+        const body = {
+            name: document.getElementById("pName").value.trim(),
+            brand: document.getElementById("pBrand").value.trim(),
+            price: Number(document.getElementById("pPrice").value),
+            quantity: Number(document.getElementById("pQty").value),
+            categoryId: Number(document.getElementById("pCategory").value),
+            imageUrl: document.getElementById("pImage").value.trim() || null,
+            description: document.getElementById("pDesc").value.trim()
+        };
+        const url = id ? `/api/products/${id}` : "/api/products";
+        const method = id ? "PUT" : "POST";
+        const res = await fetch(url, { method, headers: authHeaders(), body: JSON.stringify(body) });
+        if (!res.ok) return showToast(await extractError(res), "error");
+        showToast(id ? "Product updated!" : "Product created!", "success");
+        resetProductForm();
+        loadProducts();
+    }
+
+    async function deleteProduct(id) {
+        if (!confirm("Delete product #" + id + "?")) return;
+        const res = await fetch(`/api/products/${id}`, { method: "DELETE", headers: authHeaders() });
+        if (!res.ok) return showToast(await extractError(res), "error");
+        showToast("Product deleted.", "info");
+        loadProducts();
+    }
+
+    async function loadAdminOrders() {
+        const res = await fetch("/api/orders", { headers: authHeaders() });
+        if (!res.ok) return showToast(await extractError(res), "error");
+        const orders = await res.json();
+        const revenue = orders.filter(o => o.orderStatus !== "CANCELLED").reduce((s, o) => s + Number(o.totalAmount || 0), 0);
+        document.getElementById("kpiOrders").textContent = String(orders.length);
+        document.getElementById("kpiRevenue").textContent = formatINR(revenue);
+        document.getElementById("adminOrdersBody").innerHTML = orders.map(o => `
+            <tr>
+                <td>#${o.orderId}</td>
+                <td>${formatINR(o.totalAmount)}</td>
+                <td>${escapeHtml(o.paymentMethod)} (${escapeHtml(o.paymentStatus)})</td>
+                <td><span class="status-badge ${escapeHtml(o.orderStatus)}">${escapeHtml(o.orderStatus)}</span></td>
+                <td>
+                    <div class="btn-row" style="align-items:center;">
+                        <select id="status-${o.orderId}" style="width:auto;">
+                            ${ORDER_STATUSES.map(s => `<option value="${s}" ${s === o.orderStatus ? "selected" : ""}>${s}</option>`).join("")}
+                        </select>
+                        <button class="btn-sm" onclick="updateOrderStatus(${o.orderId})">Save</button>
+                    </div>
+                </td>
+            </tr>
+        `).join("") || `<tr><td colspan="5">No orders placed yet.</td></tr>`;
+    }
+
+    async function updateOrderStatus(orderId) {
+        const status = document.getElementById(`status-${orderId}`).value;
+        const res = await fetch(`/api/orders/${orderId}/status?status=${status}`, {
+            method: "PATCH",
+            headers: authHeaders()
+        });
+        if (!res.ok) return showToast(await extractError(res), "error");
+        showToast(`Order #${orderId} updated to ${status}`, "success");
+        loadAdminOrders();
+    }
+
+    renderLayout("admin");
+    if (!isLoggedIn() || !isAdmin()) {
+        document.getElementById("accessDenied").classList.remove("hidden");
+    } else {
+        document.getElementById("adminPanel").classList.remove("hidden");
+        loadCategories();
+        loadProducts();
+        loadAdminOrders();
+    }
+</script>
+</body>
+</html>

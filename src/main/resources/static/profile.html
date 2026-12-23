@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexCart — My Profile</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<header id="siteHeader"></header>
+
+<main class="page-wrap">
+    <div id="loginGate" class="card hidden" style="text-align:center; max-width:520px; margin:2rem auto;">
+        <h2 style="margin-bottom:0.5rem;">Login Required</h2>
+        <p style="color:#64748b; margin-bottom:1rem;">Sign in to view your profile stats, orders summary, and saved delivery addresses.</p>
+        <a href="/auth.html?redirect=/profile.html" class="btn btn-auto">Go to Login / Register</a>
+    </div>
+
+    <div id="profileContent" class="hidden">
+        <section class="hero" style="padding:1.6rem 2rem;">
+            <div>
+                <h1 id="profileEmail" style="font-size:1.5rem;">User Profile</h1>
+                <p id="profileRoleText" style="margin-bottom:0.85rem;">Role: USER · Authenticated via JWT</p>
+                <div class="hero-actions">
+                    <a href="/orders.html" class="btn btn-white btn-auto">My Orders</a>
+                    <a href="/cart.html" class="btn btn-outline-light btn-auto">Open Cart</a>
+                    <a href="/ai.html" class="btn btn-outline-light btn-auto">Ask AI</a>
+                    <a id="adminShortcut" href="/admin.html" class="btn btn-outline-light btn-auto hidden">Admin Dashboard</a>
+                    <button class="danger btn-auto" onclick="logoutUser()">Logout</button>
+                </div>
+            </div>
+            <div class="hero-stats">
+                <div class="stat-box">
+                    <strong id="statOrders">0</strong>
+                    <span>Orders</span>
+                </div>
+                <div class="stat-box">
+                    <strong id="statSpent">Rs. 0</strong>
+                    <span>Total Spent</span>
+                </div>
+                <div class="stat-box">
+                    <strong id="statCart">0</strong>
+                    <span>Cart Items</span>
+                </div>
+                <div class="stat-box">
+                    <strong id="statAddr">0</strong>
+                    <span>Addresses</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-title">
+                <span>Saved Delivery Addresses</span>
+                <button class="ghost btn-sm" onclick="toggleAddressForm()">+ Add Address</button>
+            </div>
+
+            <div id="addressForm" class="hidden" style="background:#f8fafc; padding:1rem; border-radius:10px; border:1px solid #e2e8f0; margin-bottom:1rem;">
+                <div class="field">
+                    <label>Street</label>
+                    <input id="addrStreet" type="text" placeholder="e.g. 221B MG Road">
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label>City</label>
+                        <input id="addrCity" type="text" placeholder="Bengaluru">
+                    </div>
+                    <div class="field">
+                        <label>State</label>
+                        <input id="addrState" type="text" placeholder="Karnataka">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label>Pincode</label>
+                        <input id="addrPincode" type="text" placeholder="560001">
+                    </div>
+                    <div class="field">
+                        <label>Country</label>
+                        <input id="addrCountry" type="text" value="India">
+                    </div>
+                </div>
+                <div class="btn-row">
+                    <button class="btn-auto" onclick="saveAddress()">Save Address</button>
+                    <button class="ghost btn-auto" onclick="toggleAddressForm()">Cancel</button>
+                </div>
+            </div>
+
+            <div id="addressList"><p class="empty-state">Loading addresses...</p></div>
+        </section>
+    </div>
+</main>
+
+<footer id="siteFooter"></footer>
+
+<script src="/js/app.js"></script>
+<script>
+    function toggleAddressForm() {
+        document.getElementById("addressForm").classList.toggle("hidden");
+    }
+
+    async function loadProfile() {
+        const user = getUser();
+        document.getElementById("profileEmail").textContent = user.email;
+        document.getElementById("profileRoleText").textContent = `Role: ${user.role} · Authenticated with Stateless JWT Token`;
+        if (user.role === "ADMIN") {
+            document.getElementById("adminShortcut").classList.remove("hidden");
+        }
+
+        const [ordersRes, cartRes, addrRes] = await Promise.all([
+            fetch("/api/orders/my", { headers: authHeaders() }),
+            fetch("/api/cart", { headers: authHeaders() }),
+            fetch("/api/addresses", { headers: authHeaders() })
+        ]);
+
+        if (ordersRes.status === 401 || ordersRes.status === 403) {
+            clearAuth();
+            return window.location.href = "/auth.html?redirect=/profile.html";
+        }
+
+        if (ordersRes.ok) {
+            const orders = await ordersRes.json();
+            const totalSpent = orders.reduce((s, o) => s + Number(o.totalAmount || 0), 0);
+            document.getElementById("statOrders").textContent = String(orders.length);
+            document.getElementById("statSpent").textContent = formatINR(totalSpent);
+        }
+
+        if (cartRes.ok) {
+            const cart = await cartRes.json();
+            document.getElementById("statCart").textContent = String(cart.totalItems || 0);
+        }
+
+        if (addrRes.ok) {
+            const addresses = await addrRes.json();
+            document.getElementById("statAddr").textContent = String(addresses.length);
+            document.getElementById("addressList").innerHTML = addresses.map(a => `
+                <div class="address-card" style="cursor:default;">
+                    <div>
+                        <strong>${escapeHtml(a.street)}</strong>
+                        <div style="font-size:0.84rem; color:#475569;">${escapeHtml(a.city)}, ${escapeHtml(a.state)} - ${escapeHtml(a.pincode)}, ${escapeHtml(a.country)}</div>
+                    </div>
+                    <button class="danger btn-sm" onclick="deleteAddress(${a.id})">Delete</button>
+                </div>
+            `).join("") || `<p class="empty-state" style="padding:0.75rem 0;">No saved addresses yet.</p>`;
+        }
+    }
+
+    async function saveAddress() {
+        const body = {
+            street: document.getElementById("addrStreet").value.trim(),
+            city: document.getElementById("addrCity").value.trim(),
+            state: document.getElementById("addrState").value.trim(),
+            pincode: document.getElementById("addrPincode").value.trim(),
+            country: document.getElementById("addrCountry").value.trim()
+        };
+        const res = await fetch("/api/addresses", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify(body)
+        });
+        if (!res.ok) return showToast(await extractError(res), "error");
+        document.getElementById("addressForm").classList.add("hidden");
+        document.getElementById("addrStreet").value = "";
+        document.getElementById("addrCity").value = "";
+        document.getElementById("addrState").value = "";
+        document.getElementById("addrPincode").value = "";
+        showToast("Address added!", "success");
+        loadProfile();
+    }
+
+    async function deleteAddress(id) {
+        const res = await fetch(`/api/addresses/${id}`, { method: "DELETE", headers: authHeaders() });
+        if (!res.ok) return showToast(await extractError(res), "error");
+        showToast("Address deleted.", "info");
+        loadProfile();
+    }
+
+    renderLayout("profile");
+    if (!isLoggedIn()) {
+        document.getElementById("loginGate").classList.remove("hidden");
+    } else {
+        document.getElementById("profileContent").classList.remove("hidden");
+        loadProfile();
+    }
+</script>
+</body>
+</html>

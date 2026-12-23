@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexCart — My Orders</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<header id="siteHeader"></header>
+
+<main class="page-wrap">
+    <div id="loginGate" class="card hidden" style="text-align:center; max-width:520px; margin:2rem auto;">
+        <h2 style="margin-bottom:0.5rem;">Login Required</h2>
+        <p style="color:#64748b; margin-bottom:1rem;">Please login to see your order history and payment status.</p>
+        <a href="/auth.html?redirect=/orders.html" class="btn btn-auto">Go to Login / Register</a>
+    </div>
+
+    <section id="ordersSection" class="card hidden">
+        <div class="card-title">
+            <span>My Orders</span>
+            <div class="btn-row">
+                <button class="ghost btn-sm" onclick="loadOrders()">Refresh</button>
+                <a href="/index.html" class="btn btn-sm">Shop More</a>
+            </div>
+        </div>
+        <div id="ordersList"><p class="empty-state">Loading your orders...</p></div>
+    </section>
+</main>
+
+<footer id="siteFooter"></footer>
+
+<script src="/js/app.js"></script>
+<script>
+    async function loadOrders() {
+        const res = await fetch("/api/orders/my", { headers: authHeaders() });
+        if (res.status === 401 || res.status === 403) {
+            clearAuth();
+            return window.location.href = "/auth.html?redirect=/orders.html";
+        }
+        if (!res.ok) {
+            document.getElementById("ordersList").innerHTML = `<p class="empty-state">${escapeHtml(await extractError(res))}</p>`;
+            return;
+        }
+        const orders = await res.json();
+        if (orders.length === 0) {
+            document.getElementById("ordersList").innerHTML = `
+                <p class="empty-state">
+                    You haven't placed any orders yet.<br><br>
+                    <a href="/index.html" class="btn btn-auto">Browse Catalog</a>
+                </p>
+            `;
+            return;
+        }
+
+        document.getElementById("ordersList").innerHTML = orders.map(o => {
+            const dateStr = o.createdAt ? new Date(o.createdAt).toLocaleString("en-IN") : "";
+            const itemsHtml = (o.items || []).map(item => `
+                <div style="display:flex; justify-content:space-between; font-size:0.88rem; padding:0.25rem 0;">
+                    <a href="/product.html?id=${item.productId}" style="color:#0f172a;">
+                        ${escapeHtml(item.productName)} × ${item.quantity}
+                    </a>
+                    <span>${formatINR(item.subtotal)}</span>
+                </div>
+            `).join("");
+
+            return `
+                <div class="order-card">
+                    <div class="order-head">
+                        <div>
+                            <strong>Order #${o.orderId}</strong>
+                            <span style="font-size:0.82rem; color:#64748b; margin-left:0.5rem;">${escapeHtml(dateStr)}</span>
+                        </div>
+                        <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+                            <span class="status-badge ${escapeHtml(o.orderStatus)}">${escapeHtml(o.orderStatus)}</span>
+                            <span class="status-badge ${escapeHtml(o.paymentStatus)}">${escapeHtml(o.paymentMethod)} · ${escapeHtml(o.paymentStatus)}</span>
+                        </div>
+                    </div>
+                    ${itemsHtml}
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.65rem; padding-top:0.55rem; border-top:1px dashed #e2e8f0; flex-wrap:wrap; gap:0.5rem;">
+                        <span style="font-size:0.8rem; color:#64748b;">Transaction ID: <strong>${escapeHtml(o.transactionId || "N/A")}</strong></span>
+                        <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+                            <span class="price">Total: ${formatINR(o.totalAmount)}</span>
+                            <a href="/order-detail.html?id=${o.orderId}" class="btn btn-ghost btn-sm">Track / Invoice →</a>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+
+    renderLayout("orders");
+    if (!isLoggedIn()) {
+        document.getElementById("loginGate").classList.remove("hidden");
+    } else {
+        document.getElementById("ordersSection").classList.remove("hidden");
+        loadOrders();
+    }
+</script>
+</body>
+</html>

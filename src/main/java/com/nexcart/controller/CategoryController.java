@@ -3,9 +3,11 @@ package com.nexcart.controller;
 import com.nexcart.dto.requestDto.CategoryRequestDto;
 import com.nexcart.dto.responseDto.CategoryResponseDto;
 import com.nexcart.service.CategoryService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -18,9 +20,10 @@ public class CategoryController {
     private final CategoryService categoryService;
 
     // CREATE CATEGORY
+    @PreAuthorize("hasAuthority('ADMIN')")
     @PostMapping("/categories")
     public ResponseEntity<CategoryResponseDto> createCategory(
-            @RequestBody CategoryRequestDto categoryRequestDto) {
+            @Valid @RequestBody CategoryRequestDto categoryRequestDto) {
 
         CategoryResponseDto responseDto =
                 categoryService.createCategory(categoryRequestDto);
@@ -52,10 +55,11 @@ public class CategoryController {
     }
 
     // UPDATE CATEGORY
+    @PreAuthorize("hasAuthority('ADMIN')")
     @PutMapping("/categories/{id}")
     public ResponseEntity<CategoryResponseDto> updateCategory(
             @PathVariable Long id,
-            @RequestBody CategoryRequestDto categoryRequestDto) {
+            @Valid @RequestBody CategoryRequestDto categoryRequestDto) {
 
         CategoryResponseDto responseDto =
                 categoryService.updateCategory(id, categoryRequestDto);
@@ -64,6 +68,7 @@ public class CategoryController {
     }
 
     // DELETE CATEGORY
+    @PreAuthorize("hasAuthority('ADMIN')")
     @DeleteMapping("/categories/{id}")
     public ResponseEntity<Void> deleteCategory(
             @PathVariable Long id) {

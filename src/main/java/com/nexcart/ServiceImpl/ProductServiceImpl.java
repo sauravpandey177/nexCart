@@ -10,115 +10,117 @@ import com.nexcart.repository.CategoryRepository;
 import com.nexcart.repository.ProductRepository;
 import com.nexcart.service.ProductService;
 import lombok.RequiredArgsConstructor;
-import org.modelmapper.ModelMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.CachePut;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.math.BigDecimal;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ProductServiceImpl implements ProductService {
 
     private final ProductRepository productRepository;
-    private final ModelMapper modelMapper;
     private final CategoryRepository categoryRepository;
 
-
-
-
     @Override
-    public ProductResponseDto createProduct(ProductRequestDto productRequestDto) {
-
-        Category category = categoryRepository
-                .findById(productRequestDto.getCategoryId())
+    public ProductResponseDto createProduct(ProductRequestDto dto) {
+        Category category = categoryRepository.findById(dto.getCategoryId())
                 .orElseThrow(() -> new CategoryNotFoundException(
-                        "category not found with id: "
-                                + productRequestDto.getCategoryId()
-                ));
+                        "Category not found with id: " + dto.getCategoryId()));
 
-        // DTO -> Entity
-        Product product = modelMapper.map(productRequestDto, Product.class);
-
+        Product product = new Product();
+        product.setName(dto.getName());
+        product.setDescription(dto.getDescription());
+        product.setBrand(dto.getBrand());
+        product.setImageUrl(dto.getImageUrl());
+        product.setPrice(BigDecimal.valueOf(dto.getPrice()));
+        product.setQuantity(dto.getQuantity());
         product.setCategory(category);
 
-        System.out.println("PRODUCT ID BEFORE SAVE = " + product.getId());
-
+        log.info("Creating new product: {}", product.getName());
         Product savedProduct = productRepository.save(product);
-
-        // Entity -> DTO
-        ProductResponseDto responseDto =
-                modelMapper.map(savedProduct, ProductResponseDto.class);
-
-        responseDto.setCategoryId(
-                savedProduct.getCategory().getId()
-        );
-
-        return responseDto;
+        return mapToResponseDto(savedProduct);
     }
 
     @Override
+    @Cacheable(value = "products", key = "#id")
     public ProductResponseDto getProductById(Long id) {
-        Product product  = productRepository.findById(id).orElseThrow(
-                ()-> new ProductNotFoundException("product not found with id: "+id)
-        );
-
-        ProductResponseDto responseDto = modelMapper.map(product, ProductResponseDto.class);
-        return responseDto;
-
-
+        log.info("Cache miss - fetching product {} from MySQL", id);
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ProductNotFoundException("Product not found with id: " + id));
+        return mapToResponseDto(product);
     }
 
     @Override
     public Page<ProductResponseDto> getAllProducts(Pageable pageable) {
-
-        Page<Product> productPage =
-                productRepository.findAll(pageable);
-
-        return productPage.map(
-                product -> modelMapper.map(
-                        product,
-                        ProductResponseDto.class)
-        );
+        return productRepository.findAll(pageable)
+                .map(this::mapToResponseDto);
     }
 
     @Override
-    public ProductResponseDto updateProduct(Long id, ProductRequestDto productRequestDto) {
+    public Page<ProductResponseDto> getProductsByCategory(Long categoryId, Pageable pageable) {
+        if (!categoryRepository.existsById(categoryId)) {
+            throw new CategoryNotFoundException("Category not found with id: " + categoryId);
+        }
+        return productRepository.findByCategoryId(categoryId, pageable)
+                .map(this::mapToResponseDto);
+    }
 
+    @Override
+    @CachePut(value = "products", key = "#id")
+    public ProductResponseDto updateProduct(Long id, ProductRequestDto dto) {
         Product product = productRepository.findById(id)
-                .orElseThrow(() ->
-                        new ProductNotFoundException("Product not found with id: " + id));
+                .orElseThrow(() -> new ProductNotFoundException("Product not found with id: " + id));
 
-        // DTO → Existing Product
-        modelMapper.map(productRequestDto, product);
+        Category category = categoryRepository.findById(dto.getCategoryId())
+                .orElseThrow(() -> new CategoryNotFoundException(
+                        "Category not found with id: " + dto.getCategoryId()));
 
-        // Update in database
+        product.setName(dto.getName());
+        product.setDescription(dto.getDescription());
+        product.setBrand(dto.getBrand());
+        product.setImageUrl(dto.getImageUrl());
+        product.setPrice(BigDecimal.valueOf(dto.getPrice()));
+        product.setQuantity(dto.getQuantity());
+        product.setCategory(category);
+
         Product savedProduct = productRepository.save(product);
-
-        // Entity → Response DTO
-        return modelMapper.map(savedProduct, ProductResponseDto.class);
+        return mapToResponseDto(savedProduct);
     }
 
     @Override
+    @CacheEvict(value = "products", key = "#id")
     public void deleteProduct(Long id) {
-
-        Product product = productRepository.findById(id).orElseThrow(
-                () -> new ProductNotFoundException("product not found with id: " + id)
-        );
-
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ProductNotFoundException("Product not found with id: " + id));
         productRepository.delete(product);
     }
 
     @Override
     public Page<ProductResponseDto> searchProducts(String keyword, Pageable pageable) {
-        Page<Product> productPage = productRepository.findByNameContainingIgnoreCase(keyword, pageable);
-
-        return productPage.map(product -> modelMapper.map(product, ProductResponseDto.class));
+        return productRepository.findByNameContainingIgnoreCase(keyword, pageable)
+                .map(this::mapToResponseDto);
     }
 
-
-
-
+    private ProductResponseDto mapToResponseDto(Product product) {
+        ProductResponseDto dto = new ProductResponseDto();
+        dto.setId(product.getId());
+        dto.setName(product.getName());
+        dto.setDescription(product.getDescription());
+        dto.setBrand(product.getBrand());
+        dto.setImageUrl(product.getImageUrl());
+        dto.setPrice(product.getPrice() != null ? product.getPrice().doubleValue() : 0.0);
+        dto.setQuantity(product.getQuantity());
+        if (product.getCategory() != null) {
+            dto.setCategoryId(product.getCategory().getId());
+            dto.setCategoryName(product.getCategory().getName());
+        }
+        return dto;
+    }
 }
